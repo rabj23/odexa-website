@@ -264,6 +264,11 @@ form.panel{padding:36px;}
 .pill-option input:focus-visible + span{outline:2px solid var(--blue);outline-offset:2px;}
 .toast{display:none;margin-top:18px;padding:14px 16px;border-radius:12px;background:#E8F8EF;color:#13663B;font-size:15px;}
 .toast.show{display:block;}
+.toast.err{background:#FDECEC;color:#8F1D1D;}
+.toast a{font-weight:700;text-decoration:underline;}
+.form-note{margin-top:14px;font-size:13.5px;line-height:1.5;color:var(--muted);}
+.hp{position:absolute!important;left:-9999px;width:1px;height:1px;overflow:hidden;}
+form .btn:disabled{opacity:.6;cursor:wait;transform:none;}
 .steps3 .num{font-family:var(--display);font-size:46px;font-weight:600;letter-spacing:-.04em;line-height:1;}
 .steps3 .panel{padding:30px;}
 .steps3 h3{font-size:21px;margin:14px 0 8px;}
@@ -716,8 +721,11 @@ footer h3{color:#fff;}
           <label for="sfmsg" data-i18n="fProblem"></label>
           <textarea id="sfmsg" required data-i18n-placeholder="fProblemPh"></textarea>
         </div>
+        <input class="hp" type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true">
         <button type="submit" class="btn btn-primary" data-i18n="fSend"></button>
-        <div class="toast" id="startToast" data-i18n="fToast"></div>
+        <p class="form-note" data-i18n="fPrivacy"></p>
+        <div class="toast ok" id="startToast" role="status" data-i18n="fToast"></div>
+        <div class="toast err" role="alert" data-i18n="fError"></div>
       </form>
     </div>
   </section>
@@ -750,8 +758,11 @@ footer h3{color:#fff;}
           <label for="fmessage" data-i18n="fMessage"></label>
           <textarea id="fmessage" required data-i18n-placeholder="fMessagePh"></textarea>
         </div>
+        <input class="hp" type="checkbox" name="botcheck" tabindex="-1" autocomplete="off" aria-hidden="true">
         <button type="submit" class="btn btn-primary" data-i18n="fSend"></button>
-        <div class="toast" id="formToast" data-i18n="contactToast"></div>
+        <p class="form-note" data-i18n="fPrivacy"></p>
+        <div class="toast ok" id="formToast" role="status" data-i18n="contactToast"></div>
+        <div class="toast err" role="alert" data-i18n="fError"></div>
       </form>
     </div>
   </section>
@@ -863,6 +874,7 @@ const I18N = {
   fTimeline:"Timeline", timeAsap:"ASAP", time1:"1–3 months", time2:"3–6 months", timeExplore:"Just exploring",
   fProblem:"What's the problem?", fProblemPh:"What's slowing you down, what's manual, where you want to grow.",
   fMessage:"Message", fMessagePh:"Ask us anything.",
+  fPrivacy:"We use your details only to handle your enquiry. The form is delivered to us through Web3Forms.", fSending:"Sending…", fError:"Your message was not sent. Please try again, email <a href='mailto:hello@odexacs.com'>hello@odexacs.com</a> or use <a href='https://wa.me/32489352502' target='_blank' rel='noopener'>WhatsApp</a>.",
   fSend:"Send →", fToast:"// Received. We'll review it and reply within one business day.",
   contactToast:"// Message received. We'll get back to you soon.",
   footerH:"Ready to grow with better tech?", footerSite:"Site", footerCity:"Lommel, Belgium", footerRemote:"Clients across Europe, the Middle East & Asia",
@@ -911,6 +923,7 @@ const I18N = {
   fTimeline:"Tijdlijn", timeAsap:"Zo snel mogelijk", time1:"1–3 maanden", time2:"3–6 maanden", timeExplore:"Nog aan het verkennen",
   fProblem:"Wat is het probleem?", fProblemPh:"Wat je afremt, wat handwerk is, waar je wilt groeien.",
   fMessage:"Bericht", fMessagePh:"Vraag ons alles.",
+  fPrivacy:"We gebruiken je gegevens alleen om je aanvraag te behandelen. Het formulier wordt via Web3Forms bij ons bezorgd.", fSending:"Versturen…", fError:"Je bericht is niet verzonden. Probeer opnieuw, mail naar <a href='mailto:hello@odexacs.com'>hello@odexacs.com</a> of gebruik <a href='https://wa.me/32489352502' target='_blank' rel='noopener'>WhatsApp</a>.",
   fSend:"Versturen →", fToast:"// Ontvangen. We bekijken het en reageren binnen één werkdag.",
   contactToast:"// Bericht ontvangen. We nemen snel contact op.",
   footerH:"Klaar om te groeien met betere tech?", footerSite:"Site", footerCity:"Lommel, België", footerRemote:"Klanten in Europa, het Midden-Oosten & Azië",
@@ -1103,11 +1116,37 @@ window.addEventListener('scroll', ()=>{
 },{passive:true});
 
 /* ================= FORMS ================= */
-['contactForm','startForm'].forEach(id=>{
-  document.getElementById(id).addEventListener('submit', function(e){
+const FORM_KEY = 'de909f06-c171-4be0-b95d-4ff026f18906'; // Web3Forms access key: public by design
+const val = id => document.getElementById(id).value.trim();
+const picked = name => (document.querySelector('input[name="'+name+'"]:checked')||{}).value || '-';
+const FORM_DATA = {
+  contactForm: () => ({ form:'Contact', name:val('fname'), email:val('femail'), message:val('fmessage') }),
+  startForm: () => ({ form:'Start a project', name:val('sfname'), email:val('sfemail'), company:val('sfcompany')||'-', phone:val('sfphone')||'-',
+    company_size:picked('sfsize'), pricing_model:picked('sfprice'), timeline:picked('sftime'), message:val('sfmsg') })
+};
+Object.keys(FORM_DATA).forEach(id=>{
+  const form = document.getElementById(id), btn = form.querySelector('button[type="submit"]');
+  const ok = form.querySelector('.toast.ok'), err = form.querySelector('.toast.err');
+  form.addEventListener('submit', async function(e){
     e.preventDefault();
-    this.querySelector('.toast').classList.add('show');
-    this.reset();
+    if(btn.disabled) return;
+    ok.classList.remove('show'); err.classList.remove('show');
+    const data = FORM_DATA[id]();
+    const who = data.company && data.company !== '-' ? data.company : data.name;
+    btn.disabled = true; btn.textContent = I18N[currentLang].fSending;
+    const ctrl = new AbortController(), timer = setTimeout(()=>ctrl.abort(), 20000);
+    try{
+      const res = await fetch('https://api.web3forms.com/submit', {
+        method:'POST', signal:ctrl.signal,
+        headers:{ 'Content-Type':'application/json', 'Accept':'application/json' },
+        body: JSON.stringify({ access_key:FORM_KEY, subject:'Website enquiry ('+data.form+'): '+who, from_name:'Odexa CS website',
+          replyto:data.email, language:currentLang, ...data, ...(form.querySelector('[name="botcheck"]').checked ? {botcheck:true} : {}) })
+      });
+      const out = await res.json().catch(()=>({}));
+      if(!res.ok || out.success === false) throw new Error('not sent');
+      ok.classList.add('show'); form.reset();
+    }catch(x){ err.classList.add('show'); }
+    finally{ clearTimeout(timer); btn.disabled = false; btn.textContent = I18N[currentLang].fSend; }
   });
 });
 
